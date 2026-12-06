@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FullArşiv - Program, Oyun & Torrent İndirme Merkezi</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Supabase JS SDK v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #090d16;
+            color: #e2e8f0;
+            font-family: 'Inter', sans-serif;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #090d16;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        /* KRİTİK TIKLAMA GÜVENCESİ: Kapalı modallar asla tıklamayı engellemez */
+        .app-modal {
+            display: none !important;
+            pointer-events: none !important;
+        }
+        .app-modal.is-open {
+            display: flex !important;
+            pointer-events: auto !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-emerald-600 selection:text-white">
+
+    <!-- BİLDİRİM (TOAST) ALANI -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ÜST MENÜ (NAVBAR) -->
+    <header class="sticky top-0 z-30 glass-panel border-b border-slate-800/80 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <!-- Logo -->
+            <div class="flex items-center gap-3 cursor-pointer shrink-0" onclick="resetFilters()">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                    <i class="fa-solid fa-cloud-arrow-down text-white text-lg"></i>
+                </div>
+                <div>
+                    <span class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">FULL<span class="text-emerald-400">ARŞİV</span></span>
+                    <span class="hidden sm:block text-[10px] text-slate-400 uppercase tracking-widest -mt-1">Program & Torrent Portalı</span>
+                </div>
+            </div>
+
+            <!-- Arama Çubuğu (Masaüstü) -->
+            <div class="hidden md:flex flex-1 max-w-md relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <input type="text" id="search-input" oninput="renderItems()" placeholder="Program, oyun veya sürüm ara..." 
+                    class="w-full bg-slate-950/90 border border-slate-800 text-sm rounded-xl pl-10 pr-4 py-2 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition">
+            </div>
+
+            <!-- Sağ Kullanıcı / Admin Kontrolleri -->
+            <div class="flex items-center gap-2" id="nav-actions"></div>
+        </div>
+
+        <!-- Mobil Arama Çubuğu -->
+        <div class="md:hidden px-4 pb-3">
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <input type="text" id="mobile-search-input" oninput="syncSearch(this.value)" placeholder="Program, oyun ara..." 
+                    class="w-full bg-slate-950/90 border border-slate-800 text-sm rounded-xl pl-10 pr-4 py-2 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+            </div>
+        </div>
+    </header>
+
+    <!-- KATEGORİ FİLTRELERİ & ADMIN (+) BAR -->
+    <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6 pb-2">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <!-- Kategoriler -->
+            <div class="flex items-center gap-2 overflow-x-auto pb-2 sm:pb-0 w-full sm:w-auto" id="category-tabs">
+                <button type="button" onclick="setCategory('Tümü')" class="cat-btn active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 text-white shadow-md shadow-emerald-600/20 transition whitespace-nowrap">
+                    <i class="fa-solid fa-layer-group mr-1.5"></i>Tümü
+                </button>
+                <button type="button" onclick="setCategory('Oyun')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 transition whitespace-nowrap">
+                    <i class="fa-solid fa-gamepad mr-1.5 text-emerald-400"></i>Oyun
+                </button>
+                <button type="button" onclick="setCategory('Yazılım')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 transition whitespace-nowrap">
+                    <i class="fa-solid fa-laptop-code mr-1.5 text-cyan-400"></i>Yazılım
+                </button>
+                <button type="button" onclick="setCategory('İşletim Sistemi')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 transition whitespace-nowrap">
+                    <i class="fa-brands fa-windows mr-1.5 text-sky-400"></i>İşletim Sistemi
+                </button>
+                <button type="button" onclick="setCategory('Araçlar')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 transition whitespace-nowrap">
+                    <i class="fa-solid fa-screwdriver-wrench mr-1.5 text-amber-400"></i>Araçlar
+                </button>
+                <button type="button" onclick="setCategory('Multimedya')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 transition whitespace-nowrap">
+                    <i class="fa-solid fa-photo-film mr-1.5 text-purple-400"></i>Multimedya
+                </button>
+            </div>
+
+            <!-- SADECE ADMIN GİRİŞİNDE GÖRÜNEN (+) EKLEME BUTONU -->
+            <div id="admin-toolbar" class="hidden items-center gap-2 w-full sm:w-auto justify-end">
+                <button type="button" onclick="openItemModal()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition flex items-center gap-2">
+                    <i class="fa-solid fa-plus"></i> Program Ekle
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ANA İÇERİK LİSTESİ -->
+    <main class="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+        <div id="items-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+        <!-- BOŞ DURUM EKRANI (Başlangıçta Sıfır İçerik) -->
+        <div id="empty-state" class="hidden text-center py-24 px-4">
+            <div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 mx-auto flex items-center justify-center mb-4 text-slate-500 text-2xl">
+                <i class="fa-solid fa-folder-open"></i>
+            </div>
+            <h3 id="empty-title" class="text-lg font-bold text-slate-200">Henüz program veya torrent eklenmemiş.</h3>
+            <p id="empty-subtitle" class="text-sm text-slate-400 mt-1">Yönetici tarafından yeni içerikler eklendiğinde burada listelenecektir.</p>
+            
+            <div id="empty-admin-action" class="hidden mt-6">
+                <button type="button" onclick="openItemModal()" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition inline-flex items-center gap-2">
+                    <i class="fa-solid fa-plus"></i> İlk Programı Ekle
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ALT BİLGİ (FOOTER) -->
+    <footer class="border-t border-slate-800/80 bg-slate-950/70 py-6 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <p>&copy; 2026 FullArşiv İndirme Portalı. Tüm hakları saklıdır.</p>
+            <div class="flex items-center gap-4">
+                <span><i class="fa-solid fa-shield-halved text-emerald-500 mr-1"></i>Güvenli Paylaşım</span>
+                <span><i class="fa-solid fa-magnet text-cyan-500 mr-1"></i>Doğrudan & Torrent Linkler</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: ORTADA GİRİŞ YAP / KAYIT OL / ADMIN EKRANI -->
+    <!-- ===================================================================== -->
+    <div id="auth-modal" class="app-modal fixed inset-0 z-50 items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md overflow-y-auto">
+        <div class="glass-panel w-full max-w-md rounded-2xl p-6 sm:p-8 shadow-2xl border border-slate-800 relative my-8">
+            <button type="button" onclick="enterAsGuest()" title="Misafir Olarak Devam Et" class="absolute top-4 right-4 w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 flex items-center justify-center transition">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <div class="text-center mb-6">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-600 mx-auto flex items-center justify-center shadow-lg shadow-emerald-500/25 mb-3">
+                    <i class="fa-solid fa-lock text-white text-xl"></i>
+                </div>
+                <h2 class="text-2xl font-extrabold text-white">Giriş Yap veya Kayıt Ol</h2>
+                <p class="text-xs text-slate-400 mt-1">Yorum yapabilmek için üye olun veya misafir olarak göz atın.</p>
+            </div>
+
+            <!-- Sekmeler: Giriş Yap / Kayıt Ol / Admin -->
+            <div class="grid grid-cols-3 gap-1 p-1 bg-slate-950 rounded-xl mb-6 border border-slate-800">
+                <button type="button" onclick="switchAuthTab('login')" id="tab-login" class="auth-tab py-2 text-xs font-bold rounded-lg bg-emerald-600 text-white transition">
+                    Giriş Yap
+                </button>
+                <button type="button" onclick="switchAuthTab('register')" id="tab-register" class="auth-tab py-2 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition">
+                    Kayıt Ol
+                </button>
+                <button type="button" onclick="switchAuthTab('admin')" id="tab-admin" class="auth-tab py-2 text-xs font-bold rounded-lg text-amber-400 hover:text-amber-300 transition">
+                    <i class="fa-solid fa-crown mr-1"></i>Admin
+                </button>
+            </div>
+
+            <!-- FORM 1: KULLANICI GİRİŞİ -->
+            <div id="panel-login" class="space-y-4">
+                <form onsubmit="handleUserLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1.5">Kullanıcı Adı veya E-posta</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm"></i>
+                            <input type="text" id="login-username" required placeholder="Kullanıcı adınız" 
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1.5">Şifre</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-key absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm"></i>
+                            <input type="password" id="login-password" required placeholder="••••••••" 
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition">
+                        Giriş Yap
+                    </button>
+                </form>
+
+                <div class="relative flex py-1 items-center">
+                    <div class="flex-grow border-t border-slate-800"></div>
+                    <span class="flex-shrink mx-3 text-[11px] text-slate-500 uppercase">veya</span>
+                    <div class="flex-grow border-t border-slate-800"></div>
+                </div>
+
+                <!-- GOOGLE İLE GİRİŞ YAP BUTONU -->
+                <button type="button" onclick="handleGoogleLogin()" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-2.5">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                    </svg>
+                    <span>Google ile Giriş Yap</span>
+                </button>
+            </div>
+
+            <!-- FORM 2: KULLANICI KAYIT -->
+            <div id="panel-register" class="space-y-4 hidden">
+                <form id="form-register" onsubmit="handleUserRegister(event)" class="space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Kullanıcı Adı</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-user-plus absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm"></i>
+                            <input type="text" id="reg-username" required placeholder="Kullanıcı adı belirleyin" 
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">E-posta Adresi</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm"></i>
+                            <input type="email" id="reg-email" required placeholder="ornek@mail.com" 
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Şifre</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm"></i>
+                            <input type="password" id="reg-password" required minlength="4" placeholder="Şifrenizi belirleyin" 
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm shadow-lg shadow-cyan-600/25 transition">
+                        Kayıt Ol ve Giriş Yap
+                    </button>
+                </form>
+
+                <div class="relative flex py-1 items-center">
+                    <div class="flex-grow border-t border-slate-800"></div>
+                    <span class="flex-shrink mx-3 text-[11px] text-slate-500 uppercase">veya</span>
+                    <div class="flex-grow border-t border-slate-800"></div>
+                </div>
+
+                <!-- GOOGLE İLE KAYIT / GİRİŞ -->
+                <button type="button" onclick="handleGoogleLogin()" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-2.5">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                    </svg>
+                    <span>Google ile Giriş Yap</span>
+                </button>
+            </div>
+
+            <!-- FORM 3: ADMIN GİRİŞİ (ŞİFRE İPUCU VEYA BİLGİLENDİRME YOK) -->
+            <div id="panel-admin" class="space-y-4 hidden">
+                <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-amber-400 mb-1.5">Admin Şifresi</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-shield-halved absolute left-3.5 top-1/2 -translate-y-1/2 text-amber-500 text-sm"></i>
+                            <input type="password" id="admin-password-input" required placeholder="••••••••" 
+                                class="w-full bg-slate-950 border border-amber-500/40 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 transition">
+                        Admin Girişi Yap
+                    </button>
+                </form>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-slate-800 text-center">
+                <button type="button" onclick="enterAsGuest()" class="text-xs text-slate-400 hover:text-white underline transition">
+                    Misafir Olarak Devam Et
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: ADMIN İÇERİK EKLE / DÜZENLE MODALI (SADECE ADMIN) -->
+    <!-- ===================================================================== -->
+    <div id="item-modal" class="app-modal fixed inset-0 z-50 items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-panel w-full max-w-2xl rounded-2xl p-6 shadow-2xl border border-slate-800 my-8">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+                <h3 id="item-modal-title" class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-folder-plus text-emerald-400"></i> Yeni Program / Torrent Ekle
+                </h3>
+                <button type="button" onclick="closeItemModal()" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="item-form" onsubmit="handleSaveItem(event)" class="mt-5 space-y-4">
+                <input type="hidden" id="edit-item-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Program Adı *</label>
+                        <input type="text" id="item-title" required placeholder="Program veya oyun adını girin..." 
+                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Kategori *</label>
+                        <select id="item-category" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            <option value="Oyun">Oyun</option>
+                            <option value="Yazılım">Yazılım</option>
+                            <option value="İşletim Sistemi">İşletim Sistemi</option>
+                            <option value="Araçlar">Araçlar</option>
+                            <option value="Multimedya">Multimedya</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Sürüm</label>
+                        <input type="text" id="item-version" placeholder="Örn: v2.4.1 x64" 
+                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Boyut</label>
+                        <input type="text" id="item-size" placeholder="Örn: 4.8 GB" 
+                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Görsel (URL veya Dosya Yükle)</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="item-image-url" oninput="previewImageUrl(this.value)" placeholder="https://... resim linki" 
+                            class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                        <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap">
+                            <i class="fa-solid fa-upload"></i> Dosya Seç
+                            <input type="file" accept="image/*" onchange="handleImageFileUpload(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Görsel Önizleme -->
+                <div id="image-preview-box" class="hidden items-center gap-3 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                    <img id="image-preview-img" src="" alt="Önizleme" class="w-16 h-12 object-cover rounded-lg border border-slate-700">
+                    <div class="flex-1 text-xs text-slate-400">Görsel önizlemesi hazır.</div>
+                    <button type="button" onclick="clearImagePreview()" class="text-xs text-red-400 hover:text-red-300 px-2">Kaldır</button>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Açıklama *</label>
+                    <textarea id="item-desc" rows="3" required placeholder="İçerik açıklaması ve kurulum bilgileri..." 
+                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"></textarea>
+                </div>
+
+                <!-- İNDİRME LİNKLERİ ALANI -->
+                <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                            <i class="fa-solid fa-link mr-1"></i> İndirme Bağlantıları
+                        </span>
+                        <span class="text-[11px] text-slate-500">Boş bırakılan linklerin <del class="text-red-400">üstü çizili</del> görünür.</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Link 1</label>
+                            <input type="url" id="item-link1" placeholder="https://..." 
+                                class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Yedek Link 1</label>
+                            <input type="url" id="item-backup1" placeholder="https://..." 
+                                class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Link 2</label>
+                            <input type="url" id="item-link2" placeholder="https://..." 
+                                class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-cyan-400 mb-1"><i class="fa-solid fa-magnet mr-1"></i>Torrent Linki</label>
+                            <input type="text" id="item-torrent" placeholder="magnet:?xt=... veya https://..." 
+                                class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3 pt-2">
+                    <button type="button" onclick="closeItemModal()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-semibold transition">
+                        İptal
+                    </button>
+                    <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/25 transition">
+                        <i class="fa-solid fa-check mr-1.5"></i>Kaydet ve Yayınla
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 3: PROGRAM DETAY, İNDİRME LİNKLERİ VE YORUMLAR EKRANI -->
+    <!-- ===================================================================== -->
+    <div id="detail-modal" class="app-modal fixed inset-0 z-50 items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-panel w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl border border-slate-800 my-8" id="detail-modal-content">
+            <!-- JS ile dinamik dolacak -->
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 4: SADECE ADMIN - ÜYELER & İSTATİSTİKLER PANELİ -->
+    <!-- ===================================================================== -->
+    <div id="users-modal" class="app-modal fixed inset-0 z-50 items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-panel w-full max-w-3xl rounded-2xl p-6 shadow-2xl border border-slate-800 my-8">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-users-gear text-amber-400"></i> Kayıtlı Üyeler & İstatistikler
+                </h3>
+                <button type="button" onclick="closeUsersModal()" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- İstatistik Kartları -->
+            <div class="grid grid-cols-3 gap-3 mt-5">
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+                    <div class="text-xs text-slate-400">Toplam Üye</div>
+                    <div id="stat-total-users" class="text-2xl font-extrabold text-emerald-400 mt-1">0</div>
+                </div>
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+                    <div class="text-xs text-slate-400">Toplam Program</div>
+                    <div id="stat-total-items" class="text-2xl font-extrabold text-cyan-400 mt-1">0</div>
+                </div>
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+                    <div class="text-xs text-slate-400">Toplam Yorum</div>
+                    <div id="stat-total-comments" class="text-2xl font-extrabold text-amber-400 mt-1">0</div>
+                </div>
+            </div>
+
+            <!-- Üye Listesi Tablosu -->
+            <div class="mt-5 overflow-x-auto rounded-xl border border-slate-800">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-950 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                            <th class="py-3 px-4">Kullanıcı Adı</th>
+                            <th class="py-3 px-4">E-posta / Giriş Yöntemi</th>
+                            <th class="py-3 px-4">Kayıt Tarihi</th>
+                            <th class="py-3 px-4">Şifre</th>
+                            <th class="py-3 px-4 text-right">İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody id="users-table-body" class="divide-y divide-slate-800/80 text-xs sm:text-sm bg-slate-900/40"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 5: SADECE ADMIN - SUPABASE API BAĞLANTISI AYARLARI -->
+    <!-- ===================================================================== -->
+    <div id="api-modal" class="app-modal fixed inset-0 z-50 items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-lg rounded-2xl p-6 shadow-2xl border border-slate-800">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-database text-cyan-400"></i> Supabase API Bağlantısı
+                </h3>
+                <button type="button" onclick="closeApiModal()" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="saveSupabaseConfig(event)" class="mt-4 space-y-4">
+                <p class="text-xs text-slate-400 leading-relaxed">
+                    Supabase panelinizdeki <strong class="text-slate-200">Project URL</strong> adresini girip kaydettiğinizde; programlar, yorumlar ve <strong class="text-slate-200">Google ile Giriş Yap</strong> özelliği Supabase sunucunuzla canlı senkronize çalışır.
+                </p>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Supabase Project URL</label>
+                    <input type="url" id="sb-url-input" placeholder="https://xxxxxxxxxxxx.supabase.co" 
+                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Supabase Publishable / Anon Key</label>
+                    <input type="text" id="sb-key-input" required
+                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-300 font-mono focus:outline-none focus:border-cyan-500">
+                </div>
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" onclick="clearSupabaseConfig()" class="text-xs text-red-400 hover:text-red-300 underline">
+                        Bağlantıyı Sıfırla
+                    </button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeApiModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-slate-300 text-xs font-semibold">İptal</button>
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/20">
+                            Kaydet ve Bağlan
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT UYGULAMA MANTIĞI -->
+    <!-- ===================================================================== -->
+    <script>
+        // --- SABİTLER ---
+        const ADMIN_SECRET = 'klanet444#';
+        const DEFAULT_SB_KEY = 'sb_publishable_SrCz18KFbiDhdMOTsyZHAQ_eL6kEKaB';
+
+        // --- DURUM (STATE) YÖNETİMİ (SIFIR DEMO VERİ) ---
+        let items = [];
+        let comments = [];
+        let currentUser = null; // null (Misafir) | { id, username, email, provider, role: 'user' } | { username: 'Admin', role: 'admin' }
+        let selectedCategory = 'Tümü';
+        let uploadedImageBase64 = '';
+        let activeDetailItemId = null;
+
+        let sbConfig = {
+            url: localStorage.getItem('fa_sb_url') || '',
+            key: localStorage.getItem('fa_sb_key') || DEFAULT_SB_KEY
+        };
+        let supabaseClient = null;
+
+        // --- SUPABASE SDK BAŞLATMA ---
+        function initSupabaseClient() {
+            if (window.supabase && sbConfig.url && sbConfig.url.trim().startsWith('https://') && sbConfig.key) {
+                try {
+                    supabaseClient = window.supabase.createClient(sbConfig.url.trim(), sbConfig.key.trim());
+                    return true;
+                } catch (e) {
+                    supabaseClient = null;
+                    return false;
+                }
+            }
+            supabaseClient = null;
+            return false;
+        }
+
+        // --- SAYFA YÜKLENDİĞİNDE ---
+        window.onload = async function () {
+            initSupabaseClient();
+
+            // Supabase Google OAuth dönüşü var mı kontrol et
+            if (supabaseClient) {
+                try {
+                    const { data: { session } } = await supabaseClient.auth.getSession();
+                    if (session && session.user) {
+                        const gUser = session.user;
+                        const displayName = gUser.user_metadata?.full_name || gUser.email.split('@')[0];
+                        currentUser = {
+                            id: gUser.id,
+                            username: displayName,
+                            email: gUser.email,
+                            provider: 'Google',
+                            role: 'user'
+                        };
+                        localStorage.setItem('fa_session', JSON.stringify(currentUser));
+                        registerUserInLocalDirectory(currentUser);
+                    }
+                } catch (e) {}
+            }
+
+            await loadAllData();
+
+            // Yerel oturum kontrolü
+            if (!currentUser) {
+                const savedSession = localStorage.getItem('fa_session');
+                if (savedSession) {
+                    try {
+                        currentUser = JSON.parse(savedSession);
+                        closeAuthModal();
+                    } catch (e) {
+                        currentUser = null;
+                        openAuthModal();
+                    }
+                } else {
+                    openAuthModal();
+                }
+            } else {
+                closeAuthModal();
+            }
+
+            updateUIForAuth();
+            renderItems();
+        };
+
+        // --- VERİLERİ YÜKLE (SUPABASE VEYA LOCALSTORAGE) ---
+        async function loadAllData() {
+            if (supabaseClient) {
+                try {
+                    const { data: remotePrograms, error: progErr } = await supabaseClient
+                        .from('programs')
+                        .select('*')
+                        .order('id', { ascending: false });
+
+                    if (!progErr && remotePrograms) {
+                        items = remotePrograms.map(r => ({
+                            id: String(r.id),
+                            title: r.title,
+                            category: r.category || 'Yazılım',
+                            version: r.version || '',
+                            size: r.size || '',
+                            description: r.description || '',
+                            image: r.image_url || '',
+                            link1: r.link1 || '',
+                            backup1: r.backup_link1 || '',
+                            link2: r.link2 || '',
+                            torrent: r.torrent_link || '',
+                            date: r.created_at ? new Date(r.created_at).toLocaleDateString('tr-TR') : 'Yeni'
+                        }));
+                    } else {
+                        loadLocalItems();
+                    }
+
+                    const { data: remoteComments, error: commErr } = await supabaseClient
+                        .from('comments')
+                        .select('*')
+                        .order('id', { ascending: true });
+
+                    if (!commErr && remoteComments) {
+                        comments = remoteComments.map(c => ({
+                            id: String(c.id),
+                            itemId: String(c.program_id),
+                            username: c.username,
+                            role: c.role || 'user',
+                            text: c.content,
+                            createdAt: c.created_at ? new Date(c.created_at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : 'Az önce'
+                        }));
+                    } else {
+                        loadLocalComments();
+                    }
+                    return;
+                } catch (e) {
+                    // Fallback
+                }
+            }
+
+            loadLocalItems();
+            loadLocalComments();
+        }
+
+        function loadLocalItems() {
+            try {
+                items = JSON.parse(localStorage.getItem('fa_custom_items') || '[]');
+            } catch (e) {
+                items = [];
+            }
+        }
+
+        function loadLocalComments() {
+            try {
+                comments = JSON.parse(localStorage.getItem('fa_comments') || '[]');
+            } catch (e) {
+                comments = [];
+            }
+        }
+
+        function registerUserInLocalDirectory(userObj) {
+            const users = JSON.parse(localStorage.getItem('fa_users') || '[]');
+            const exists = users.some(u => (u.email && userObj.email && u.email.toLowerCase() === userObj.email.toLowerCase()) || u.username.toLowerCase() === userObj.username.toLowerCase());
+            if (!exists) {
+                users.push({
+                    id: userObj.id || 'usr-' + Date.now(),
+                    username: userObj.username,
+                    email: userObj.email || 'Belirtilmemiş',
+                    provider: userObj.provider || 'E-posta',
+                    createdAt: new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })
+                });
+                localStorage.setItem('fa_users', JSON.stringify(users));
+            }
+        }
+
+        // --- YETKİ KONTROLLERİ ---
+        function isAdminUser() {
+            return currentUser && currentUser.role === 'admin';
+        }
+
+        function isMemberOrAdmin() {
+            return currentUser && (currentUser.role === 'user' || currentUser.role === 'admin');
+        }
+
+        // --- MODAL AÇMA / KAPAMA (TIKLAMA SORUNUNU KESİN ÖNLER) ---
+        function showModal(id) {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('is-open');
+        }
+
+        function hideModal(id) {
+            const el = document.getElementById(id);
+            if (el) el.classList.remove('is-open');
+        }
+
+        function openAuthModal() {
+            switchAuthTab('login');
+            showModal('auth-modal');
+        }
+
+        function closeAuthModal() {
+            hideModal('auth-modal');
+        }
+
+        function switchAuthTab(tab) {
+            ['login', 'register', 'admin'].forEach(t => {
+                const btn = document.getElementById('tab-' + t);
+                const panel = document.getElementById('panel-' + t);
+                if (t === tab) {
+                    panel.classList.remove('hidden');
+                    btn.classList.add(t === 'admin' ? 'bg-amber-500' : 'bg-emerald-600', t === 'admin' ? 'text-slate-950' : 'text-white');
+                    btn.classList.remove('text-slate-400', 'text-amber-400');
+                } else {
+                    panel.classList.add('hidden');
+                    btn.classList.remove('bg-emerald-600', 'bg-amber-500', 'text-white', 'text-slate-950');
+                    btn.classList.add(t === 'admin' ? 'text-amber-400' : 'text-slate-400');
+                }
+            });
+        }
+
+        // --- GİRİŞ, KAYIT, GOOGLE OAUTH & ADMIN İŞLEMLERİ ---
+        function enterAsGuest() {
+            currentUser = null;
+            localStorage.removeItem('fa_session');
+            closeAuthModal();
+            updateUIForAuth();
+            renderItems();
+            showToast('Misafir olarak devam ediyorsunuz.', 'info');
+        }
+
+        function handleUserLogin(e) {
+            e.preventDefault();
+            const loginId = document.getElementById('login-username').value.trim();
+            const password = document.getElementById('login-password').value;
+
+            const users = JSON.parse(localStorage.getItem('fa_users') || '[]');
+            const found = users.find(u => 
+                (u.username.toLowerCase() === loginId.toLowerCase() || (u.email && u.email.toLowerCase() === loginId.toLowerCase())) &&
+                u.password === password
+            );
+
+            if (!found) {
+                showToast('Kullanıcı adı veya şifre hatalı!', 'error');
+                return;
+            }
+
+            currentUser = {
+                id: found.id,
+                username: found.username,
+                email: found.email,
+                provider: found.provider || 'E-posta',
+                role: 'user'
+            };
+            localStorage.setItem('fa_session', JSON.stringify(currentUser));
+            closeAuthModal();
+            updateUIForAuth();
+            renderItems();
+            if (activeDetailItemId) openDetailModal(activeDetailItemId);
+            showToast(`Hoş geldin, ${found.username}!`, 'success');
+        }
+
+        function handleUserRegister(e) {
+            e.preventDefault();
+            const username = document.getElementById('reg-username').value.trim();
+            const email = document.getElementById('reg-email').value.trim();
+            const password = document.getElementById('reg-password').value;
+
+            const users = JSON.parse(localStorage.getItem('fa_users') || '[]');
+            if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+                showToast('Bu kullanıcı adı zaten kullanımda!', 'error');
+                return;
+            }
+            if (users.some(u => u.email && u.email.toLowerCase() === email.toLowerCase())) {
+                showToast('Bu e-posta adresi zaten kayıtlı!', 'error');
+                return;
+            }
+
+            const newUser = {
+                id: 'usr-' + Date.now(),
+                username,
+                email,
+                password,
+                provider: 'E-posta',
+                createdAt: new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })
+            };
+
+            users.push(newUser);
+            localStorage.setItem('fa_users', JSON.stringify(users));
+
+            currentUser = {
+                id: newUser.id,
+                username: newUser.username,
+                email: newUser.email,
+                provider: 'E-posta',
+                role: 'user'
+            };
+            localStorage.setItem('fa_session', JSON.stringify(currentUser));
+            document.getElementById('form-register').reset();
+            closeAuthModal();
+            updateUIForAuth();
+            renderItems();
+            if (activeDetailItemId) openDetailModal(activeDetailItemId);
+            showToast(`Kayıt başarılı! Hoş geldin, ${username}.`, 'success');
+        }
+
+        async function handleGoogleLogin() {
+            if (!supabaseClient) {
+                showToast('Google ile giriş için önce Admin panelinden Supabase Project URL ayarlanmalıdır.', 'warning');
+                return;
+            }
+
+            try {
+                const { error } = await supabaseClient.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: {
+                        redirectTo: window.location.href
+                    }
+                });
+                if (error) {
+                    showToast('Google girişi başlatılamadı: ' + error.message, 'error');
+                }
+            } catch (err) {
+                showToast('Google OAuth bağlantısı sırasında bir hata oluştu.', 'error');
+            }
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const pass = document.getElementById('admin-password-input').value;
+            if (pass === ADMIN_SECRET) {
+                currentUser = { username: 'Admin', role: 'admin' };
+                localStorage.setItem('fa_session', JSON.stringify(currentUser));
+                document.getElementById('admin-password-input').value = '';
+                closeAuthModal();
+                updateUIForAuth();
+                renderItems();
+                if (activeDetailItemId) openDetailModal(activeDetailItemId);
+                showToast('Admin oturumu açıldı!', 'success');
+            } else {
+                showToast('Hatalı şifre!', 'error');
+            }
+        }
+
+        async function logout() {
+            if (supabaseClient) {
+                try { await supabaseClient.auth.signOut(); } catch (e) {}
+            }
+            currentUser = null;
+            localStorage.removeItem('fa_session');
+            updateUIForAuth();
+            renderItems();
+            if (activeDetailItemId) openDetailModal(activeDetailItemId);
+            openAuthModal();
+            showToast('Oturum kapatıldı.', 'info');
+        }
+
+        // --- ÜST MENÜ VE YETKİ ARAYÜZ GÜNCELLEME ---
+        function updateUIForAuth() {
+            const navActions = document.getElementById('nav-actions');
+            const adminToolbar = document.getElementById('admin-toolbar');
+            const emptyAdminAction = document.getElementById('empty-admin-action');
+
+            if (isAdminUser()) {
+                adminToolbar.classList.remove('hidden');
+                adminToolbar.classList.add('flex');
+                emptyAdminAction.classList.remove('hidden');
+
+                navActions.innerHTML = `
+                    <button type="button" onclick="openItemModal()" class="hidden sm:flex px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition items-center gap-1.5 shadow-md shadow-emerald-600/20">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Program Ekle</span>
+                    </button>
+                    <button type="button" onclick="openUsersModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-users text-emerald-400"></i>
+                        <span>Üyeler</span>
+                    </button>
+                    <button type="button" onclick="openApiModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-400 text-xs font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-database"></i>
+                        <span>API</span>
+                    </button>
+                    <div class="flex items-center gap-1.5 bg-amber-500/15 border border-amber-500/40 px-2.5 py-1.5 rounded-xl">
+                        <i class="fa-solid fa-crown text-amber-400 text-xs"></i>
+                        <span class="text-xs font-bold text-amber-300 hidden md:inline">Admin</span>
+                    </div>
+                    <button type="button" onclick="logout()" title="Çıkış Yap" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-red-600/80 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold transition">
+                        <i class="fa-solid fa-power-off"></i>
+                    </button>
+                `;
+            } else if (currentUser && currentUser.role === 'user') {
+                adminToolbar.classList.add('hidden');
+                adminToolbar.classList.remove('flex');
+                emptyAdminAction.classList.add('hidden');
+
+                navActions.innerHTML = `
+                    <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-xl">
+                        <i class="fa-solid fa-user-check text-emerald-400 text-xs"></i>
+                        <span class="text-xs font-semibold text-slate-200">${escapeHTML(currentUser.username)}</span>
+                    </div>
+                    <button type="button" onclick="logout()" title="Çıkış Yap" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-red-600/80 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold transition">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                    </button>
+                `;
+            } else {
+                adminToolbar.classList.add('hidden');
+                adminToolbar.classList.remove('flex');
+                emptyAdminAction.classList.add('hidden');
+
+                navActions.innerHTML = `
+                    <span class="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-400 bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-xl">
+                        <i class="fa-regular fa-eye text-slate-500"></i> Misafir
+                    </span>
+                    <button type="button" onclick="openAuthModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-emerald-600/20 transition flex items-center gap-2">
+                        <i class="fa-solid fa-right-to-bracket"></i> Giriş / Kayıt
+                    </button>
+                `;
+            }
+        }
+
+        // --- ÜSTÜ ÇİZİLİ LİNK BUTONU OLUŞTURUCU ---
+        function renderLinkBadge(label, url, iconClass, activeColorClass, isCompact = false) {
+            const hasLink = url && url.trim().length > 0;
+            const sizeClasses = isCompact ? 'px-2.5 py-1.5 text-[11px]' : 'px-4 py-2.5 text-xs sm:text-sm';
+
+            if (!hasLink) {
+                return `
+                    <span class="${sizeClasses} rounded-xl bg-slate-950/90 border border-slate-800/90 text-slate-500 font-medium flex items-center justify-center gap-1.5 cursor-not-allowed select-none opacity-60 pointer-events-none">
+                        <i class="${iconClass} text-slate-600"></i>
+                        <del class="decoration-red-500/80 decoration-2">${label}</del>
+                    </span>
+                `;
+            }
+
+            return `
+                <button type="button" onclick="triggerDownload(event, '${escapeAttr(url)}', '${escapeAttr(label)}')" 
+                    class="${sizeClasses} rounded-xl ${activeColorClass} text-white font-bold shadow-md transition transform active:scale-95 flex items-center justify-center gap-1.5">
+                    <i class="${iconClass}"></i>
+                    <span>${label}</span>
+                </button>
+            `;
+        }
+
+        function triggerDownload(e, url, label) {
+            e.stopPropagation();
+            showToast(`${label} bağlantısı açılıyor...`, 'success');
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        // --- KARTLARI LİSTELEME ---
+        function renderItems() {
+            const grid = document.getElementById('items-grid');
+            const emptyState = document.getElementById('empty-state');
+            const emptyTitle = document.getElementById('empty-title');
+            const emptySubtitle = document.getElementById('empty-subtitle');
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+
+            const filtered = items.filter(item => {
+                const matchesCat = selectedCategory === 'Tümü' || item.category === selectedCategory;
+                const matchesQuery = item.title.toLowerCase().includes(query) || 
+                                     item.description.toLowerCase().includes(query) ||
+                                     (item.version && item.version.toLowerCase().includes(query));
+                return matchesCat && matchesQuery;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+
+                if (items.length === 0) {
+                    emptyTitle.textContent = 'Henüz program veya torrent eklenmemiş.';
+                    emptySubtitle.textContent = isAdminUser() 
+                        ? 'Yukarıdaki "Program Ekle" butonunu kullanarak ilk paylaşımınızı ekleyebilirsiniz.'
+                        : 'Yönetici tarafından yeni içerikler eklendiğinde burada listelenecektir.';
+                } else {
+                    emptyTitle.textContent = 'Aramanızla eşleşen içerik bulunamadı.';
+                    emptySubtitle.textContent = 'Farklı bir anahtar kelime veya kategori seçmeyi deneyin.';
+                }
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            const adminMode = isAdminUser();
+
+            grid.innerHTML = filtered.map(item => {
+                const fallbackImg = 'https://placehold.co/600x340/0f172a/10b981?text=FullArsiv';
+                const imgSrc = item.image && item.image.trim() !== '' ? item.image : fallbackImg;
+                const itemCommentCount = comments.filter(c => String(c.itemId) === String(item.id)).length;
+                const metaText = [item.version, item.size].filter(Boolean).join(' • ') || 'Tam Sürüm';
+
+                return `
+                <div onclick="openDetailModal('${item.id}')" class="group glass-panel rounded-2xl overflow-hidden border border-slate-800/90 hover:border-emerald-500/50 transition-all duration-300 flex flex-col cursor-pointer shadow-lg hover:shadow-emerald-900/10">
+                    <!-- Görsel Alanı -->
+                    <div class="relative h-44 bg-slate-950 overflow-hidden">
+                        <img src="${imgSrc}" onerror="this.src='${fallbackImg}'" alt="${escapeHTML(item.title)}" 
+                            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                        <div class="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-transparent"></div>
+                        
+                        <!-- Kategori Rozeti -->
+                        <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-slate-950/85 backdrop-blur-md border border-slate-800 text-[11px] font-bold text-emerald-400">
+                            ${escapeHTML(item.category)}
+                        </span>
+
+                        <!-- Yorum Sayısı Rozeti -->
+                        <span class="absolute bottom-3 right-3 px-2 py-0.5 rounded-md bg-slate-950/85 border border-slate-800 text-[11px] text-slate-300 flex items-center gap-1">
+                            <i class="fa-regular fa-comment-dots text-cyan-400"></i> ${itemCommentCount}
+                        </span>
+
+                        <!-- SADECE ADMIN İSE DÜZENLE / SİL BUTONLARI -->
+                        ${adminMode ? `
+                        <div class="absolute top-3 right-3 flex items-center gap-1.5" onclick="event.stopPropagation()">
+                            <button type="button" onclick="openItemModal('${item.id}')" title="Düzenle" class="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center justify-center shadow-md transition">
+                                <i class="fa-solid fa-pen-to-square text-xs"></i>
+                            </button>
+                            <button type="button" onclick="deleteItem('${item.id}')" title="Sil" class="w-8 h-8 rounded-lg bg-red-600 hover:bg-red-500 text-white flex items-center justify-center shadow-md transition">
+                                <i class="fa-solid fa-trash text-xs"></i>
+                            </button>
+                        </div>
+                        ` : ''}
+                    </div>
+
+                    <!-- Kart İçeriği -->
+                    <div class="p-5 flex-1 flex flex-col">
+                        <div class="text-[11px] text-slate-400 font-medium mb-1 flex items-center justify-between">
+                            <span>${escapeHTML(metaText)}</span>
+                            <span><i class="fa-regular fa-calendar mr-1"></i>${item.date || 'Yeni'}</span>
+                        </div>
+                        <h3 class="text-base font-bold text-white group-hover:text-emerald-400 transition line-clamp-1 mb-2">
+                            ${escapeHTML(item.title)}
+                        </h3>
+                        <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed mb-4 flex-1">
+                            ${escapeHTML(item.description)}
+                        </p>
+
+                        <!-- Link Durumları -->
+                        <div class="pt-3 border-t border-slate-800/80 grid grid-cols-2 gap-2" onclick="event.stopPropagation()">
+                            ${renderLinkBadge('Link 1', item.link1, 'fa-solid fa-download', 'bg-emerald-600 hover:bg-emerald-500', true)}
+                            ${renderLinkBadge('Yedek Link 1', item.backup1, 'fa-solid fa-server', 'bg-teal-600 hover:bg-teal-500', true)}
+                            ${renderLinkBadge('Link 2', item.link2, 'fa-solid fa-cloud-arrow-down', 'bg-cyan-600 hover:bg-cyan-500', true)}
+                            ${renderLinkBadge('Torrent', item.torrent, 'fa-solid fa-magnet', 'bg-blue-600 hover:bg-blue-500', true)}
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        // --- SADECE ADMIN: İÇERİK EKLE / DÜZENLE MODALI ---
+        function openItemModal(editId = null) {
+            if (!isAdminUser()) {
+                showToast('Bu işlem için Admin yetkisi gereklidir!', 'error');
+                return;
+            }
+
+            document.getElementById('item-form').reset();
+            clearImagePreview();
+            document.getElementById('edit-item-id').value = '';
+
+            if (editId) {
+                const item = items.find(i => String(i.id) === String(editId));
+                if (item) {
+                    document.getElementById('item-modal-title').innerHTML = '<i class="fa-solid fa-pen-to-square text-amber-400"></i> İçeriği Düzenle';
+                    document.getElementById('edit-item-id').value = item.id;
+                    document.getElementById('item-title').value = item.title;
+                    document.getElementById('item-category').value = item.category;
+                    document.getElementById('item-version').value = item.version || '';
+                    document.getElementById('item-size').value = item.size || '';
+                    document.getElementById('item-desc').value = item.description;
+                    document.getElementById('item-link1').value = item.link1 || '';
+                    document.getElementById('item-backup1').value = item.backup1 || '';
+                    document.getElementById('item-link2').value = item.link2 || '';
+                    document.getElementById('item-torrent').value = item.torrent || '';
+
+                    if (item.image) {
+                        if (item.image.startsWith('data:image')) {
+                            uploadedImageBase64 = item.image;
+                            showImagePreview(item.image);
+                        } else {
+                            document.getElementById('item-image-url').value = item.image;
+                            showImagePreview(item.image);
+                        }
+                    }
+                }
+            } else {
+                document.getElementById('item-modal-title').innerHTML = '<i class="fa-solid fa-folder-plus text-emerald-400"></i> Yeni Program / Torrent Ekle';
+            }
+
+            showModal('item-modal');
+        }
+
+        function closeItemModal() {
+            hideModal('item-modal');
+        }
+
+        function handleImageFileUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                uploadedImageBase64 = ev.target.result;
+                document.getElementById('item-image-url').value = '';
+                showImagePreview(uploadedImageBase64);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function previewImageUrl(url) {
+            uploadedImageBase64 = '';
+            if (url && url.trim().length > 5) {
+                showImagePreview(url.trim());
+            } else {
+                clearImagePreview();
+            }
+        }
+
+        function showImagePreview(src) {
+            const box = document.getElementById('image-preview-box');
+            const img = document.getElementById('image-preview-img');
+            img.src = src;
+            box.classList.remove('hidden');
+            box.classList.add('flex');
+        }
+
+        function clearImagePreview() {
+            uploadedImageBase64 = '';
+            document.getElementById('image-preview-img').src = '';
+            const box = document.getElementById('image-preview-box');
+            box.classList.add('hidden');
+            box.classList.remove('flex');
+        }
+
+        async function handleSaveItem(e) {
+            e.preventDefault();
+            if (!isAdminUser()) return;
+
+            const editId = document.getElementById('edit-item-id').value;
+            const title = document.getElementById('item-title').value.trim();
+            const category = document.getElementById('item-category').value;
+            const version = document.getElementById('item-version').value.trim();
+            const size = document.getElementById('item-size').value.trim();
+            const desc = document.getElementById('item-desc').value.trim();
+            const link1 = document.getElementById('item-link1').value.trim();
+            const backup1 = document.getElementById('item-backup1').value.trim();
+            const link2 = document.getElementById('item-link2').value.trim();
+            const torrent = document.getElementById('item-torrent').value.trim();
+            const urlInput = document.getElementById('item-image-url').value.trim();
+
+            const finalImage = uploadedImageBase64 || urlInput || '';
+            const today = new Date().toLocaleDateString('tr-TR');
+
+            if (supabaseClient) {
+                try {
+                    const payload = {
+                        title,
+                        category,
+                        version,
+                        size,
+                        description: desc,
+                        image_url: finalImage,
+                        link1,
+                        backup_link1: backup1,
+                        link2,
+                        torrent_link: torrent
+                    };
+                    if (editId && !editId.startsWith('item-')) {
+                        const { error } = await supabaseClient.from('programs').update(payload).eq('id', editId);
+                        if (error) throw error;
+                        showToast('İçerik Supabase üzerinde güncellendi!', 'success');
+                    } else {
+                        const { error } = await supabaseClient.from('programs').insert([payload]);
+                        if (error) throw error;
+                        showToast('Yeni içerik Supabase üzerine eklendi!', 'success');
+                    }
+                    await loadAllData();
+                    closeItemModal();
+                    renderItems();
+                    return;
+                } catch (err) {
+                    showToast('Supabase kaydı başarısız, yerel depolamaya kaydediliyor...', 'warning');
+                }
+            }
+
+            if (editId) {
+                const index = items.findIndex(i => String(i.id) === String(editId));
+                if (index !== -1) {
+                    items[index] = {
+                        ...items[index],
+                        title, category, version, size, description: desc,
+                        image: finalImage, link1, backup1, link2, torrent
+                    };
+                    showToast('İçerik güncellendi!', 'success');
+                }
+            } else {
+                const newItem = {
+                    id: 'item-' + Date.now(),
+                    title, category, version, size, description: desc,
+                    image: finalImage, link1, backup1, link2, torrent,
+                    date: today
+                };
+                items.unshift(newItem);
+                showToast('Yeni program yayınlandı!', 'success');
+            }
+
+            try {
+                localStorage.setItem('fa_custom_items', JSON.stringify(items));
+            } catch (err) {
+                showToast('Görsel boyutu tarayıcı hafızası için çok büyük, lütfen görsel URL kullanın.', 'error');
+            }
+
+            closeItemModal();
+            renderItems();
+        }
+
+        async function deleteItem(id) {
+            if (!isAdminUser()) return;
+            if (supabaseClient && !String(id).startsWith('item-')) {
+                try {
+                    await supabaseClient.from('programs').delete().eq('id', id);
+                } catch (e) {}
+            }
+            items = items.filter(i => String(i.id) !== String(id));
+            localStorage.setItem('fa_custom_items', JSON.stringify(items));
+            renderItems();
+            showToast('İçerik silindi.', 'info');
+        }
+
+        // --- DETAY, İNDİRME VE SADECE ÜYELERE AÇIK YORUM SİSTEMİ ---
+        function openDetailModal(id) {
+            const item = items.find(i => String(i.id) === String(id));
+            if (!item) return;
+
+            activeDetailItemId = String(id);
+            const fallbackImg = 'https://placehold.co/800x400/0f172a/10b981?text=FullArsiv';
+            const imgSrc = item.image && item.image.trim() !== '' ? item.image : fallbackImg;
+            const metaText = [item.version, item.size].filter(Boolean).join(' • ') || 'Tam Sürüm';
+            const itemComments = comments.filter(c => String(c.itemId) === String(id));
+            const canComment = isMemberOrAdmin();
+            const adminMode = isAdminUser();
+
+            const commentsHtml = itemComments.length === 0 
+                ? `<div class="text-center py-6 text-xs text-slate-500 bg-slate-950/60 rounded-xl border border-slate-800/80">Henüz yorum yapılmamış. İlk yorumu siz yapın!</div>`
+                : itemComments.map(c => {
+                    const isCommentAdmin = c.role === 'admin';
+                    const canDeleteThisComment = adminMode || (currentUser && currentUser.username === c.username);
+                    return `
+                        <div class="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/90 flex items-start justify-between gap-3">
+                            <div class="space-y-1 flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-xs font-bold text-white">${escapeHTML(c.username)}</span>
+                                    ${isCommentAdmin 
+                                        ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-400 text-[10px] font-bold"><i class="fa-solid fa-crown mr-1"></i>Admin</span>`
+                                        : `<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold">Üye</span>`
+                                    }
+                                    <span class="text-[11px] text-slate-500">${escapeHTML(c.createdAt)}</span>
+                                </div>
+                                <p class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">${escapeHTML(c.text)}</p>
+                            </div>
+                            ${canDeleteThisComment ? `
+                                <button type="button" onclick="deleteComment('${c.id}')" title="Yorumu Sil" class="text-slate-500 hover:text-red-400 p-1 transition">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    `;
+                }).join('');
+
+            const commentFormHtml = canComment ? `
+                <form onsubmit="handlePostComment(event, '${item.id}')" class="space-y-2.5">
+                    <textarea id="new-comment-text" rows="2" required placeholder="${escapeHTML(currentUser.username)} olarak yorumunuzu yazın..." 
+                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"></textarea>
+                    <div class="flex justify-end">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-paper-plane"></i> Yorum Gönder
+                        </button>
+                    </div>
+                </form>
+            ` : `
+                <div class="p-4 rounded-xl bg-slate-950 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 text-xs text-slate-300">
+                        <i class="fa-solid fa-lock text-amber-400 text-sm"></i>
+                        <span>Yorum yapabilmek için üye girişi yapmalısınız.</span>
+                    </div>
+                    <button type="button" onclick="openAuthModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition whitespace-nowrap">
+                        Giriş Yap / Kayıt Ol
+                    </button>
+                </div>
+            `;
+
+            const content = document.getElementById('detail-modal-content');
+            content.innerHTML = `
+                <div class="relative h-52 sm:h-60 bg-slate-950">
+                    <img src="${imgSrc}" onerror="this.src='${fallbackImg}'" class="w-full h-full object-cover">
+                    <div class="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-[#0f172a]/40 to-transparent"></div>
+                    <button type="button" onclick="closeDetailModal()" class="absolute top-4 right-4 w-9 h-9 rounded-xl bg-slate-950/85 hover:bg-slate-800 text-white border border-slate-700 flex items-center justify-center transition">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                    <div class="absolute bottom-4 left-6 right-6">
+                        <span class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">${escapeHTML(item.category)}</span>
+                        <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-2">${escapeHTML(item.title)}</h2>
+                        <p class="text-xs text-slate-300 mt-0.5">${escapeHTML(metaText)} • Eklenme: ${item.date || 'Yeni'}</p>
+                    </div>
+                </div>
+
+                <div class="p-6 space-y-6">
+                    <div>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Açıklama & Kurulum Bilgisi</h4>
+                        <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line bg-slate-950/70 p-4 rounded-xl border border-slate-800/80">${escapeHTML(item.description)}</p>
+                    </div>
+
+                    <div>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-3">
+                            <i class="fa-solid fa-download mr-1"></i> İndirme Seçenekleri
+                        </h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            ${renderLinkBadge('Link 1 (Ana Sunucu)', item.link1, 'fa-solid fa-download', 'bg-emerald-600 hover:bg-emerald-500', false)}
+                            ${renderLinkBadge('Yedek Link 1', item.backup1, 'fa-solid fa-server', 'bg-teal-600 hover:bg-teal-500', false)}
+                            ${renderLinkBadge('Link 2 (Alternatif)', item.link2, 'fa-solid fa-cloud-arrow-down', 'bg-cyan-600 hover:bg-cyan-500', false)}
+                            ${renderLinkBadge('Torrent / Magnet İndir', item.torrent, 'fa-solid fa-magnet', 'bg-blue-600 hover:bg-blue-500', false)}
+                        </div>
+                    </div>
+
+                    <!-- YORUMLAR BÖLÜMÜ -->
+                    <div class="pt-4 border-t border-slate-800 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-400">
+                                <i class="fa-solid fa-comments mr-1"></i> Kullanıcı Yorumları (${itemComments.length})
+                            </h4>
+                            <span class="text-[11px] text-slate-500">Sadece üyeler yorum yapabilir</span>
+                        </div>
+
+                        ${commentFormHtml}
+
+                        <div class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                            ${commentsHtml}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            showModal('detail-modal');
+        }
+
+        function closeDetailModal() {
+            activeDetailItemId = null;
+            hideModal('detail-modal');
+        }
+
+        async function handlePostComment(e, itemId) {
+            e.preventDefault();
+            if (!isMemberOrAdmin()) {
+                showToast('Yorum yapabilmek için üye girişi yapmalısınız!', 'error');
+                return;
+            }
+
+            const textarea = document.getElementById('new-comment-text');
+            const text = textarea.value.trim();
+            if (!text) return;
+
+            const nowStr = new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
+
+            if (supabaseClient && !String(itemId).startsWith('item-')) {
+                try {
+                    const { error } = await supabaseClient.from('comments').insert([{
+                        program_id: Number(itemId),
+                        username: currentUser.username,
+                        role: currentUser.role,
+                        content: text
+                    }]);
+                    if (!error) {
+                        await loadAllData();
+                        renderItems();
+                        openDetailModal(itemId);
+                        showToast('Yorumunuz eklendi!', 'success');
+                        return;
+                    }
+                } catch (err) {}
+            }
+
+            const newComment = {
+                id: 'com-' + Date.now(),
+                itemId: String(itemId),
+                username: currentUser.username,
+                role: currentUser.role,
+                text,
+                createdAt: nowStr
+            };
+
+            comments.push(newComment);
+            localStorage.setItem('fa_comments', JSON.stringify(comments));
+            renderItems();
+            openDetailModal(itemId);
+            showToast('Yorumunuz eklendi!', 'success');
+        }
+
+        async function deleteComment(commentId) {
+            const target = comments.find(c => String(c.id) === String(commentId));
+            if (!target) return;
+
+            if (!isAdminUser() && (!currentUser || currentUser.username !== target.username)) {
+                showToast('Bu yorumu silme yetkiniz yok!', 'error');
+                return;
+            }
+
+            if (supabaseClient && !String(commentId).startsWith('com-')) {
+                try {
+                    await supabaseClient.from('comments').delete().eq('id', commentId);
+                } catch (e) {}
+            }
+
+            comments = comments.filter(c => String(c.id) !== String(commentId));
+            localStorage.setItem('fa_comments', JSON.stringify(comments));
+            renderItems();
+            if (activeDetailItemId) openDetailModal(activeDetailItemId);
+            showToast('Yorum silindi.', 'info');
+        }
+
+        // --- SADECE ADMIN: ÜYELER & İSTATİSTİKLER MODALI ---
+        function openUsersModal() {
+            if (!isAdminUser()) {
+                showToast('Bu alana erişim yetkiniz yok!', 'error');
+                return;
+            }
+            renderUsersTable();
+            showModal('users-modal');
+        }
+
+        function closeUsersModal() {
+            hideModal('users-modal');
+        }
+
+        function renderUsersTable() {
+            if (!isAdminUser()) return;
+            const users = JSON.parse(localStorage.getItem('fa_users') || '[]');
+            document.getElementById('stat-total-users').textContent = users.length;
+            document.getElementById('stat-total-items').textContent = items.length;
+            document.getElementById('stat-total-comments').textContent = comments.length;
+
+            const tbody = document.getElementById('users-table-body');
+            if (users.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-8 text-center text-xs text-slate-400">
+                            Henüz kayıtlı üye bulunmuyor.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = users.map((u, idx) => `
+                <tr class="hover:bg-slate-800/40 transition">
+                    <td class="py-3 px-4 font-semibold text-white flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-emerald-600/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-xs font-bold">
+                            ${escapeHTML(u.username.charAt(0).toUpperCase())}
+                        </span>
+                        ${escapeHTML(u.username)}
+                    </td>
+                    <td class="py-3 px-4 text-slate-300 text-xs">
+                        ${escapeHTML(u.email || 'Belirtilmemiş')}
+                        <span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400">${escapeHTML(u.provider || 'E-posta')}</span>
+                    </td>
+                    <td class="py-3 px-4 text-slate-400 text-xs">${escapeHTML(u.createdAt || '-')}</td>
+                    <td class="py-3 px-4 text-slate-500 font-mono text-xs select-none">••••••••</td>
+                    <td class="py-3 px-4 text-right">
+                        <button type="button" onclick="deleteRegisteredUser(${idx})" title="Üyeyi Sil" class="px-2.5 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/30 text-xs transition">
+                            <i class="fa-solid fa-user-xmark"></i> Sil
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function deleteRegisteredUser(index) {
+            if (!isAdminUser()) return;
+            const users = JSON.parse(localStorage.getItem('fa_users') || '[]');
+            const removed = users.splice(index, 1);
+            localStorage.setItem('fa_users', JSON.stringify(users));
+            renderUsersTable();
+            if (removed.length) {
+                showToast(`"${removed[0].username}" adlı üye silindi.`, 'info');
+            }
+        }
+
+        // --- SADECE ADMIN: SUPABASE API AYARLARI MODALI ---
+        function openApiModal() {
+            if (!isAdminUser()) return;
+            document.getElementById('sb-url-input').value = sbConfig.url || '';
+            document.getElementById('sb-key-input').value = sbConfig.key || DEFAULT_SB_KEY;
+            showModal('api-modal');
+        }
+
+        function closeApiModal() {
+            hideModal('api-modal');
+        }
+
+        async function saveSupabaseConfig(e) {
+            e.preventDefault();
+            if (!isAdminUser()) return;
+            const url = document.getElementById('sb-url-input').value.trim();
+            const key = document.getElementById('sb-key-input').value.trim();
+
+            sbConfig = { url, key };
+            localStorage.setItem('fa_sb_url', url);
+            localStorage.setItem('fa_sb_key', key);
+
+            const connected = initSupabaseClient();
+            closeApiModal();
+            await loadAllData();
+            renderItems();
+            showToast(connected ? 'Supabase bağlantısı aktif edildi ve veriler senkronize edildi!' : 'Yerel depolama moduna geçildi.', 'success');
+        }
+
+        async function clearSupabaseConfig() {
+            if (!isAdminUser()) return;
+            sbConfig = { url: '', key: DEFAULT_SB_KEY };
+            localStorage.removeItem('fa_sb_url');
+            document.getElementById('sb-url-input').value = '';
+            supabaseClient = null;
+            closeApiModal();
+            await loadAllData();
+            renderItems();
+            showToast('Supabase URL temizlendi, yerel depolama aktif.', 'info');
+        }
+
+        // --- FİLTRELEME & ARAMA ---
+        function setCategory(cat) {
+            selectedCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.textContent.trim().includes(cat)) {
+                    btn.classList.remove('bg-slate-900', 'text-slate-300', 'border', 'border-slate-800');
+                    btn.classList.add('bg-emerald-600', 'text-white', 'shadow-md', 'shadow-emerald-600/20');
+                } else {
+                    btn.classList.add('bg-slate-900', 'text-slate-300', 'border', 'border-slate-800');
+                    btn.classList.remove('bg-emerald-600', 'text-white', 'shadow-md', 'shadow-emerald-600/20');
+                }
+            });
+            renderItems();
+        }
+
+        function syncSearch(val) {
+            document.getElementById('search-input').value = val;
+            renderItems();
+        }
+
+        function resetFilters() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('mobile-search-input').value = '';
+            setCategory('Tümü');
+        }
+
+        // --- TOAST BİLDİRİM SİSTEMİ ---
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-950/95 border-emerald-500 text-emerald-200',
+                error: 'bg-red-950/95 border-red-500 text-red-200',
+                warning: 'bg-amber-950/95 border-amber-500 text-amber-200',
+                info: 'bg-slate-900/95 border-cyan-500 text-slate-200'
+            };
+            const icons = {
+                success: 'fa-circle-check text-emerald-400',
+                error: 'fa-circle-exclamation text-red-400',
+                warning: 'fa-triangle-exclamation text-amber-400',
+                info: 'fa-circle-info text-cyan-400'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHTML(message)}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // --- GÜVENLİK (XSS KORUMASI) ---
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
+        }
+
+        function escapeAttr(str) {
+            if (!str) return '';
+            return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
